@@ -1,0 +1,260 @@
+-- Botón Redondo Cañón 2 (Transparente -> Verde Transparente + Forzado + Anti-Ragdoll 3.5s)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local oldGui = PlayerGui:FindFirstChild("Cannon2RoundBtnGui")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local CANNON_2_POS = Vector3.new(-1781.27, 22.76, -203.49)
+local LOCK_DURATION = 3.5
+
+local function findNearestClickDetector(pos, maxDist)
+	local bestCd = nil
+	local bestDist = maxDist or 18
+
+	local searchRoots = {}
+	local mapFolder = workspace:FindFirstChild("Map")
+	if mapFolder then
+		table.insert(searchRoots, mapFolder)
+	end
+	table.insert(searchRoots, workspace)
+
+	for _, rootObj in ipairs(searchRoots) do
+		for _, desc in ipairs(rootObj:GetDescendants()) do
+			if desc:IsA("ClickDetector") then
+				local parent = desc.Parent
+				local cdPos = nil
+				if parent and parent:IsA("BasePart") then
+					cdPos = parent.Position
+				elseif parent and parent:IsA("Model") then
+					local ok, piv = pcall(function()
+						return parent:GetPivot().Position
+					end)
+					if ok then cdPos = piv end
+				end
+
+				if cdPos then
+					local d = (cdPos - pos).Magnitude
+					if d <= bestDist then
+						bestDist = d
+						bestCd = desc
+					end
+				end
+			end
+		end
+		if bestCd then
+			break
+		end
+	end
+
+	return bestCd
+end
+
+local function tryClickCannon2()
+	if type(fireclickdetector) ~= "function" then
+		return false
+	end
+
+	local cd = findNearestClickDetector(CANNON_2_POS, 20)
+	if cd then
+		pcall(function()
+			fireclickdetector(cd)
+		end)
+		return true
+	end
+
+	return false
+end
+
+local function applyForcedReturnAndAntiRagdoll(char, targetCF, releaseAtEnd)
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = false
+		hum.Sit = false
+		pcall(function()
+			hum:ChangeState(releaseAtEnd and Enum.HumanoidStateType.GettingUp or Enum.HumanoidStateType.Running)
+		end)
+	end
+
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("BallSocketConstraint") or desc:IsA("NoCollisionConstraint") then
+			pcall(function()
+				desc:Destroy()
+			end)
+		elseif desc:IsA("Motor6D") then
+			desc.Enabled = true
+		elseif desc:IsA("BasePart") then
+			pcall(function()
+				desc.AssemblyLinearVelocity = Vector3.zero
+				desc.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+	end
+
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root and targetCF then
+		pcall(function()
+			root.CFrame = targetCF
+		end)
+	end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "Cannon2RoundBtnGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+local Btn = Instance.new("TextButton")
+Btn.Name = "Cannon2CircleBtn"
+Btn.Size = UDim2.new(0, 52, 0, 52)
+Btn.Position = UDim2.new(0.5, -26, 0.62, 0)
+Btn.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+Btn.BackgroundTransparency = 0.75
+Btn.Text = "C2"
+Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+Btn.TextSize = 16
+Btn.Font = Enum.Font.SourceSansBold
+Btn.Active = true
+Btn.Parent = ScreenGui
+Instance.new("UICorner", Btn).CornerRadius = UDim.new(1, 0)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(255, 255, 255)
+stroke.Thickness = 1.5
+stroke.Transparency = 0.45
+stroke.Parent = Btn
+
+local function setIdleVisual()
+	Btn.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+	Btn.BackgroundTransparency = 0.75
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = 0.45
+end
+
+local function setActiveGreenVisual()
+	Btn.BackgroundColor3 = Color3.fromRGB(35, 175, 95)
+	Btn.BackgroundTransparency = 0.55
+	stroke.Color = Color3.fromRGB(140, 255, 180)
+	stroke.Transparency = 0.25
+end
+
+local busy = false
+
+local function triggerCannon2()
+	if busy then return end
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	busy = true
+	setActiveGreenVisual()
+
+	local oldCFrame = root.CFrame
+	local aboveCannonCF = CFrame.lookAt(CANNON_2_POS + Vector3.new(0, 4, 0), CANNON_2_POS)
+
+	applyForcedReturnAndAntiRagdoll(char, aboveCannonCF, false)
+	task.wait(0.05)
+	tryClickCannon2()
+
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local stateConn
+	if hum then
+		stateConn = hum.StateChanged:Connect(function(_, newState)
+			if newState == Enum.HumanoidStateType.FallingDown
+				or newState == Enum.HumanoidStateType.Ragdoll
+				or newState == Enum.HumanoidStateType.Physics then
+				hum.PlatformStand = false
+				pcall(function()
+					hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+				end)
+			end
+		end)
+	end
+
+	local elapsed = 0
+	local finished = false
+	local hbConn, stepConn
+
+	local function finishCycle()
+		if finished then return end
+		finished = true
+		if hbConn then hbConn:Disconnect() end
+		if stepConn then stepConn:Disconnect() end
+		if stateConn then stateConn:Disconnect() end
+		applyForcedReturnAndAntiRagdoll(LocalPlayer.Character, oldCFrame, true)
+		setIdleVisual()
+		busy = false
+	end
+
+	stepConn = RunService.Stepped:Connect(function()
+		if finished then return end
+		applyForcedReturnAndAntiRagdoll(LocalPlayer.Character, oldCFrame, false)
+	end)
+
+	hbConn = RunService.Heartbeat:Connect(function(dt)
+		if finished then return end
+		elapsed += dt
+		applyForcedReturnAndAntiRagdoll(LocalPlayer.Character, oldCFrame, false)
+		if elapsed >= LOCK_DURATION then
+			finishCycle()
+		end
+	end)
+end
+
+-- Arrastrar sin disparar clic si se movió el dedo o el mouse
+local dragging = false
+local dragMoved = false
+local dragInput = nil
+local dragStart = Vector3.zero
+local startPos = Btn.Position
+
+Btn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragMoved = false
+		dragInput = input
+		dragStart = input.Position
+		startPos = Btn.Position
+	end
+end)
+
+Btn.InputChanged:Connect(function(input)
+	if dragging and input == dragInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		if delta.Magnitude > 6 then
+			dragMoved = true
+		end
+		Btn.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if input == dragInput then
+			dragging = false
+			dragInput = nil
+		end
+	end
+end)
+
+Btn.MouseButton1Click:Connect(function()
+	if dragMoved then
+		dragMoved = false
+		return
+	end
+	triggerCannon2()
+end)
